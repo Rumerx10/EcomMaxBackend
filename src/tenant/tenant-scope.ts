@@ -1,10 +1,17 @@
 import { Prisma } from '../generated/prisma/client.js';
 
-// Every model except Seller carries sellerId (a rule of prisma/schema.prisma, checked by
+// Models that belong to the platform rather than one store: the tenant list itself and the
+// platform's own staff.
+const PLATFORM_MODELS: ReadonlySet<string> = new Set([
+  Prisma.ModelName.Seller,
+  Prisma.ModelName.PlatformAdmin,
+]);
+
+// Every other model carries sellerId (a rule of prisma/schema.prisma, checked by
 // tenant-scope.spec.ts), so all of them are scoped.
 export const TENANT_MODELS: ReadonlySet<string> = new Set(
   Object.values(Prisma.ModelName).filter(
-    (model) => model !== Prisma.ModelName.Seller,
+    (model) => !PLATFORM_MODELS.has(model),
   ),
 );
 

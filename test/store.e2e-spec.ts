@@ -52,14 +52,19 @@ describe('Stores (e2e)', () => {
       slug,
       email: 'Hello@SolarBari.com',
       phone: '+8809612000000',
-      owner: { name: 'Karim Owner', phone: '01755555555', password: PASSWORD },
+      owner: {
+        name: 'Karim Owner',
+        username: `karim-${slug}`,
+        phone: '01755555555',
+        password: PASSWORD,
+      },
     });
 
-    it('needs the platform key', async () => {
+    it('needs the platform key or a superadmin sign-in', async () => {
       await request(app.getHttpServer())
         .post('/api/v1/platform/sellers')
         .send(newStore('x-store'))
-        .expect(403);
+        .expect(401);
       await request(app.getHttpServer())
         .post('/api/v1/platform/sellers')
         .set('X-Platform-Key', 'wrong')
@@ -84,7 +89,9 @@ describe('Stores (e2e)', () => {
       });
 
       const host = `solar-bari.${PLATFORM_DOMAIN}`;
-      await storeClient(app, host).get('/store').expect(403);
+      // Shoppers can't use it yet; its name still shows on the seller-centre sign-in.
+      await storeClient(app, host).get('/categories').expect(403);
+      await storeClient(app, host).get('/store').expect(200);
       const { accessToken } = await login(app, host, '01755555555');
       await storeClient(app, host, accessToken)
         .get('/store/settings')
@@ -94,15 +101,20 @@ describe('Stores (e2e)', () => {
         .patch(`/sellers/${res.body.store.id}/status`)
         .send({ status: 'ACTIVE' })
         .expect(200);
-      const profile = await storeClient(app, host).get('/store').expect(200);
-      expect(profile.body.name).toBe('Solar Bari');
+      await storeClient(app, host).get('/categories').expect(200);
     });
 
     it('refuses a taken or reserved slug', async () => {
-      await platform()
+      const taken = await platform()
         .post('/sellers')
-        .send(newStore('solar-bari'))
+        .send({
+          ...newStore('solar-bari'),
+          owner: { ...newStore('other').owner },
+        })
         .expect(409);
+      expect(taken.body.message).toBe(
+        'Another store already uses this address',
+      );
       const reserved = await platform()
         .post('/sellers')
         .send(newStore('api'))
@@ -179,8 +191,16 @@ describe('Stores (e2e)', () => {
     it('the public profile leaves out internal settings', async () => {
       const res = await storeClient(app, store.host).get('/store').expect(200);
       expect(res.body.taxRate).toBe('5.00');
-      expect(res.body.notifyNewOrder).toBeUndefined();
-      expect(res.body.status).toBeUndefined();
+      // Shops need to know whether the store is open and which design to show.
+      expect(res.body).toMatchObject({ status: 'ACTIVE', storefront: null });
+      for (const field of [
+        'notifyNewOrder',
+        'lowStockThreshold',
+        'invoiceNote',
+        'setupCompletedAt',
+      ]) {
+        expect(res.body[field]).toBeUndefined();
+      }
     });
 
     it('customers cannot change settings, and nobody can change slug or status here', async () => {

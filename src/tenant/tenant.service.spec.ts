@@ -61,6 +61,18 @@ describe('TenantService', () => {
     );
   });
 
+  it('finds www.<domain> by the domain stored without it', async () => {
+    prisma.sellerDomain.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ verifiedAt: new Date(), seller: nextPower });
+    await expect(service.resolve('www.nextpower.com')).resolves.toEqual(
+      nextPower,
+    );
+    expect(prisma.sellerDomain.findUnique).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { hostname: 'nextpower.com' } }),
+    );
+  });
+
   it('caches answers and refreshes them after the TTL', async () => {
     vi.useFakeTimers();
     await service.resolve('next-power.myplatform.com');

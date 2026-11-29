@@ -20,6 +20,7 @@ import { CategoryModule } from './modules/category/category.module.js';
 import { CouponsModule } from './modules/coupons/coupons.module.js';
 import { HomePageModule } from './modules/home-page/home-page.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { PlatformModule } from './modules/platform/platform.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { SellerModule } from './modules/seller/seller.module.js';
@@ -69,6 +70,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     UsersModule,
     SellerModule,
+    PlatformModule,
     HomePageModule,
     CategoryModule,
     ProductsModule,

@@ -4,7 +4,8 @@
 // have one of three roles: the OWNER (exactly one per seller), MANAGERs and CUSTOMERs.
 //
 // Tenancy rules:
-// - Every table except sellers has a sellerId column with a foreign key to sellers.
+// - Every table except sellers and platform_admins (the platform's own staff) has a sellerId
+//   column with a foreign key to sellers.
 // - A link between two seller-owned tables includes sellerId as well:
 //   (sellerId, productId) -> products(sellerId, id). Postgres then rejects a row that points
 //   at another seller's product, user, coupon or order.
@@ -95,8 +96,8 @@ model Seller {
   name                String
   slug                String       @unique // subdomain, e.g. "next-power" for next-power.<platform domain>
   status              SellerStatus @default(PENDING)
-  email               String // store contact, stored lowercase
-  phone               String
+  email               String? // store contact, stored lowercase; the owner adds it in setup
+  phone               String?
   address             String?
   supportHours        String?
   logoUrl             String?
@@ -110,6 +111,8 @@ model Seller {
   notifyNewOrder      Boolean      @default(true)
   notifyLowStock      Boolean      @default(true)
   notifyWeeklySummary Boolean      @default(false)
+  setupCompletedAt    DateTime? // null until the owner finishes the first-sign-in setup
+  storefront          String? // which shop design the frontend serves on the store's domains, e.g. "next-power"; null: a simple page with the store's details
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
@@ -144,7 +147,26 @@ model Seller {
   @@map("sellers")
 }
 
-/// A custom domain for a seller's store. The platform subdomain needs no row.
+/// The platform's own staff (the superadmin panel): they open, suspend and close stores and see
+/// every store's numbers. Not tied to any seller.
+model PlatformAdmin {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  name             String
+  username         String    @unique // lowercase
+  passwordHash     String // argon2id
+  isActive         Boolean   @default(true)
+  lastLoginAt      DateTime?
+  // Tokens issued before this are refused: a password change or "sign out everywhere" moves it.
+  tokensValidAfter DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@map("platform_admins")
+}
+
+/// A domain of the seller's own (nextpower.com) that serves their shop. The platform subdomain
+/// needs no row. Domains the superadmin assigns are trusted (verified at once); one the owner
+/// adds must pass a DNS TXT check first. Stored without "www.": www.<domain> finds it too.
 model SellerDomain {
   id                String    @id @default(uuid(7)) @db.Uuid
   sellerId          String    @db.Uuid
@@ -194,8 +216,8 @@ model User {
   sellerId     String    @db.Uuid
   role         Role      @default(CUSTOMER)
   name         String
-  phone        String // signs in with this, stored as +8801XXXXXXXXX
-  username     String? // optional second sign-in name, lowercase; mostly for staff
+  phone        String? // signs in with this, stored as +8801XXXXXXXXX; customers always have one
+  username     String? // second sign-in name, lowercase; owners opened by the platform sign in with it
   email        String? // stored lowercase
   passwordHash String // argon2id
   avatarUrl    String?
@@ -221,6 +243,9 @@ model User {
   @@unique([sellerId, username])
   @@unique([sellerId, email])
   @@unique([sellerId], map: "users_one_owner_per_seller", where: { role: "OWNER" })
+  // Owners sign in to the seller centre by username alone (POST /auth/seller-login), which
+  // finds their store, so an owner's username is unique across the platform.
+  @@unique([username], map: "users_owner_username", where: { role: "OWNER" })
   @@index([sellerId, role, createdAt])
   @@map("users")
 }

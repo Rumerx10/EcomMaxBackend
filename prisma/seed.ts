@@ -119,7 +119,14 @@ const seed = async () => {
     async (tx) => {
       const seller = await tx.seller.upsert({
         where: { slug: data.seller.slug },
-        create: { ...data.seller, status: 'ACTIVE' },
+        // Set up by hand, so its owner never sees the first-sign-in setup, and served with
+        // its own shop design.
+        create: {
+          ...data.seller,
+          status: 'ACTIVE',
+          setupCompletedAt: new Date(),
+          storefront: 'next-power',
+        },
         update: data.seller,
       });
       const sellerId = seller.id;

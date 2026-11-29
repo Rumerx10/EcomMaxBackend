@@ -27,6 +27,7 @@ npx prisma generate                    # regenerate the client after editing pri
 npx prisma migrate dev --name <name>   # create + apply a migration (uses DIRECT_URL)
 npx prisma migrate deploy              # apply pending migrations without creating new ones
 npm run db:seed                        # prisma/seed.ts: NextPower + its catalogue; safe to re-run
+npm run platform:admin -- <username> <password> [name]   # create a superadmin (or reset one's password)
 npm run db:check                       # schema rules checked in an in-memory Postgres (no DB needed)
 npx prisma studio
 ```
@@ -50,13 +51,14 @@ This is not the classic Jest/ESLint/CommonJS Nest starter, so defaults from olde
 
 ## Architecture
 
-This is the central API of a multi-tenant SaaS e-commerce platform. Many sellers each run their own store with their own frontend; NextPower (`../client`) is the first. The client is not wired to the API yet and still runs on mock data. **`PLAN.md` is the to-do list and the record of design decisions; read it before starting new work and tick steps off as they are finished.**
+This is the central API of a multi-tenant SaaS e-commerce platform. Many sellers each run their own store with their own frontend; NextPower (`../ecom-max-frontend`) is the first, and that app also holds the shared seller centre and the superadmin panel. It runs on this API through React Query. **`PLAN.md` is the to-do list and the record of design decisions; read it before starting new work and tick steps off as they are finished.**
 
 ### Database
 
 - `prisma/schema.prisma` is multi-tenant. `Seller` is the tenant, and `SellerDomain` maps verified custom domains to it (subdomains use `Seller.slug`).
   - Every table carries `sellerId`. Links between seller-owned tables are composite, `(sellerId, xId) -> (sellerId, id)`, so each referenced model has `@@unique([sellerId, id])`, and Prisma `connect` takes `{ sellerId_id: { sellerId, id } }`. Indexes lead with `sellerId`.
-  - `User`s have a `Role`: `OWNER` (the seller; the partial unique index `users_one_owner_per_seller` allows one per seller), `MANAGER` or `CUSTOMER`. They sign in with phone + password, per seller. `Session` stores hashed refresh tokens.
+  - `User`s have a `Role`: `OWNER` (the seller; the partial unique index `users_one_owner_per_seller` allows one per seller), `MANAGER` or `CUSTOMER`. They sign in with phone (or username) + password, per seller; an owner's username is unique across the platform (`users_owner_username`). `phone` is nullable: an owner opened by the platform may have none. `Session` stores hashed refresh tokens.
+  - `PlatformAdmin` (superadmins) and `Seller` are the only models without `sellerId`; `TenantPrismaService` leaves both unscoped.
   - Guests shop without an account: `Cart` / `Wishlist` rows are found by a `guestToken`. Checkout (cash on delivery included) takes name, phone, a Bangladesh address (district, thana, village/ward) and a password, then creates the `CUSTOMER` user and moves the guest cart to them.
   - The other models: the catalogue (`Category`, `Product`, images, options and option values), `Address` (one default per user, partial unique index), `Review`, `Coupon`, `ShippingRate`, and sales (`Order`, `OrderItem`, `Payment`, `OrderEvent`). Order numbers come from the per-seller `OrderCounter`, and `Order.idempotencyKey` blocks double submits.
   - Sales history is `Restrict`: suspend, deactivate or archive instead of deleting.
@@ -85,13 +87,15 @@ Feature services use `TenantPrismaService.db`, never `PrismaService`. It is a Pr
 - Writes use scalar ids, never `seller: { connect }`.
 - Transactions go through `db.$transaction`, and helpers take `TenantTransactionClient`.
 - Raw SQL (only in `analytics`) must name `sellerId` itself.
-- The plain `PrismaService` is only for cross-store work: store lookup, onboarding, the `sellers` table.
+- The plain `PrismaService` is only for cross-store work: store lookup, onboarding, the `sellers` table, the owner's username sign-in and the superadmin panel (`modules/platform`).
 
 ### Feature modules (`src/modules/`)
 
-- `auth`: register, login, refresh with rotation and reuse detection (`Session` stores SHA-256 hashes), logout. argon2id passwords.
+- `auth`: register, login, refresh with rotation and reuse detection (`Session` stores SHA-256 hashes), logout. argon2id passwords. `POST /auth/seller-login` (`@NoTenant()`) signs an owner in by username alone (owner usernames are unique platform-wide) and returns the store with an ordinary store session.
 - `users`: profile, password change, staff user management with cursor pagination.
-- `seller`: `/platform/sellers` (`X-Platform-Key`), `/store` profile (with `brandColor`, which the shared seller centre themes itself with), settings and DNS-verified custom domains. CORS allows every active store host, `admin.<PLATFORM_DOMAIN>` (the shared seller centre; `admin` is a reserved slug) and `CORS_EXTRA_ORIGINS`.
+- `seller`: `/store` profile (with `brandColor`, which the shared seller centre themes itself with; answers for PENDING stores too), settings, the owner's first-sign-in setup (`POST /store/setup`: subdomain and contact details; opens a PENDING store; `Seller.setupCompletedAt`), `PATCH /store/slug`, and DNS-verified custom domains. CORS allows every active store host, `admin.<PLATFORM_DOMAIN>` (the shared seller centre; `admin` is a reserved slug) and `CORS_EXTRA_ORIGINS`. `SellerService.createSeller` makes the slug from the store name when none is given.
+- Store domains: `SellerDomain` rows, stored without `www.` (`seller/store-domain.ts`); `TenantService` finds `www.<domain>` too. The superadmin's domains are verified at once; an owner's own need the DNS TXT check. `Seller.storefront` names the frontend design served on them (public in `GET /store`, with `status`).
+- `platform`: the superadmin panel's API under `/platform` (`@NoTenant()`, `@Public()`, then `PlatformGuard`): its own sign-in (`PlatformAdmin`, token audience `platform`, no refresh token, checked against the account every request), the overview across stores, stores (create with just a name and the owner's name/username/password, list with numbers, detail, status, the owner account) and every store's users (block/unblock); `POST/DELETE /platform/sellers/:id/domains[/:domainId]` and `.../primary` manage a store's domains, `PATCH /platform/sellers/:id` its name and design. Cross-store on purpose, so it uses `PrismaService` and names `sellerId` itself. `X-Platform-Key` still works for scripts. Superadmins are created with `npm run platform:admin`.
 - `category`, `products`: catalogue. `products/pricing.ts` is the one place that prices variants: price plus option deltas, with the discount used only for the "was" price.
 - `cart`: guest token (`X-Guest-Token`) or user carts and wishlists, repriced on every read, and a merge after sign-in.
 - `addresses`, `shipping`, `coupons` (`coupon-rules.ts` holds the discount logic; `isPublic` coupons are listed at `GET /coupons/public`).

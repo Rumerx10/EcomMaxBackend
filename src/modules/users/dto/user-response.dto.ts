@@ -29,8 +29,13 @@ export class UserResponseDto {
   @ApiProperty({ example: 'Tanvir Hasan' })
   name: string;
 
-  @ApiProperty({ example: '+8801712345678' })
-  phone: string;
+  @ApiProperty({
+    example: '+8801712345678',
+    nullable: true,
+    type: String,
+    description: 'Customers always have one; staff may sign in by username only',
+  })
+  phone: string | null;
 
   @ApiProperty({ example: 'nextpower', nullable: true, type: String })
   username: string | null;

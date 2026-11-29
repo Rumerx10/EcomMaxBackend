@@ -11,10 +11,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import type { SellerDomain } from '../../generated/prisma/client.js';
-import { normalizeHost } from '../../tenant/host.js';
 import { TenantPrismaService } from '../../tenant/tenant-prisma.service.js';
 import { TenantService } from '../../tenant/tenant.service.js';
 import type { DomainResponseDto } from './dto/domain.dto.js';
+import { parseStoreDomain } from './store-domain.js';
 
 // Looks up TXT records; replaced in tests so they need no real DNS.
 export const DNS_TXT_RESOLVER = Symbol('DNS_TXT_RESOLVER');
@@ -65,18 +65,7 @@ export class DomainService {
   }
 
   async add(rawHostname: string): Promise<DomainResponseDto> {
-    const hostname = normalizeHost(rawHostname);
-    if (!hostname || !hostname.includes('.')) {
-      throw new BadRequestException('Enter a domain such as shop.example.com');
-    }
-    if (
-      hostname === this.platformDomain ||
-      hostname.endsWith(`.${this.platformDomain}`)
-    ) {
-      throw new BadRequestException(
-        `Subdomains of ${this.platformDomain} come with the store; add your own domain instead`,
-      );
-    }
+    const hostname = parseStoreDomain(rawHostname, this.platformDomain);
     if ((await this.db.sellerDomain.count()) >= MAX_DOMAINS_PER_STORE) {
       throw new ConflictException(
         `A store can have at most ${MAX_DOMAINS_PER_STORE} domains`,

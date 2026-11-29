@@ -18,6 +18,7 @@ describe('TENANT_MODELS', () => {
     expect(models.length).toBeGreaterThan(10);
     expect([...TENANT_MODELS].sort()).toEqual(withSellerId.sort());
     expect(TENANT_MODELS.has('Seller')).toBe(false);
+    expect(TENANT_MODELS.has('PlatformAdmin')).toBe(false);
   });
 });
 

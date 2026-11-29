@@ -37,8 +37,8 @@ export class ChatCustomerDto {
   @ApiProperty()
   name: string;
 
-  @ApiProperty()
-  phone: string;
+  @ApiProperty({ nullable: true, type: String })
+  phone: string | null;
 
   @ApiProperty({ nullable: true, type: String })
   avatarUrl: string | null;

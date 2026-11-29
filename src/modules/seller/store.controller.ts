@@ -23,10 +23,14 @@ import {
 import { Public } from '../../common/decorators/public.decorator.js';
 import { Roles, STAFF_ROLES } from '../../common/decorators/roles.decorator.js';
 import type { TenantSeller } from '../../tenant/tenant.context.js';
-import { CurrentSeller } from '../../tenant/tenant.decorators.js';
+import {
+  AllowPendingStore,
+  CurrentSeller,
+} from '../../tenant/tenant.decorators.js';
 import { DomainService } from './domain.service.js';
 import { AddDomainDto, DomainResponseDto } from './dto/domain.dto.js';
 import { StoreProfileDto, StoreSettingsDto } from './dto/store-response.dto.js';
+import { ChangeSlugDto, StoreSetupDto } from './dto/store-setup.dto.js';
 import { UpdateStoreSettingsDto } from './dto/update-store-settings.dto.js';
 import { SellerService } from './seller.service.js';
 
@@ -39,8 +43,10 @@ export class StoreController {
     private readonly domains: DomainService,
   ) {}
 
+  // A store that is not open yet still shows its name and logo, on its seller-centre sign-in.
   @Get()
   @Public()
+  @AllowPendingStore()
   @ApiOperation({
     summary: 'Public store details for headers, footers and checkout',
   })
@@ -68,6 +74,41 @@ export class StoreController {
     @Body() dto: UpdateStoreSettingsDto,
   ): Promise<StoreSettingsDto> {
     return this.sellers.updateSettings(seller.id, dto);
+  }
+
+  @Post('setup')
+  @Roles('OWNER')
+  @ApiBearerAuth('JWT-auth')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Finish the first-sign-in setup (owner)',
+    description:
+      'Sets the subdomain and contact details. A PENDING store opens. ' +
+      'The store is then served at the new subdomain only.',
+  })
+  @ApiOkResponse({ type: StoreSettingsDto })
+  @ApiConflictResponse({ description: 'Another store has this address' })
+  setup(
+    @CurrentSeller() seller: TenantSeller,
+    @Body() dto: StoreSetupDto,
+  ): Promise<StoreSettingsDto> {
+    return this.sellers.completeSetup(seller.id, dto);
+  }
+
+  @Patch('slug')
+  @Roles('OWNER')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Change the store subdomain (owner)',
+    description: 'Links to the old <slug>.<platform domain> stop working.',
+  })
+  @ApiOkResponse({ type: StoreSettingsDto })
+  @ApiConflictResponse({ description: 'Another store has this address' })
+  changeSlug(
+    @CurrentSeller() seller: TenantSeller,
+    @Body() dto: ChangeSlugDto,
+  ): Promise<StoreSettingsDto> {
+    return this.sellers.changeSlug(seller.id, dto.slug);
   }
 
   @Get('domains')

@@ -18,7 +18,8 @@ interface CacheEntry {
 }
 
 // Finds the seller a host belongs to: <slug>.<PLATFORM_DOMAIN> by slug, any other host by a
-// verified SellerDomain. Answers are cached per host, so most requests need no query.
+// verified SellerDomain (www.<domain> by <domain> too, since domains are stored without it).
+// Answers are cached per host, so most requests need no query.
 // Each API instance has its own cache, so a change reaches every instance within TTL_MS.
 @Injectable()
 export class TenantService {
@@ -29,12 +30,15 @@ export class TenantService {
 
   private readonly cache = new Map<string, CacheEntry>();
   private readonly platformSuffix: string;
+  // PLATFORM_DOMAIN: stores live at <slug>.<platformDomain> unless they have a domain of their own.
+  readonly platformDomain: string;
 
   constructor(
     private readonly prisma: PrismaService,
     config: ConfigService<EnvironmentVariables, true>,
   ) {
-    this.platformSuffix = `.${config.get('PLATFORM_DOMAIN', { infer: true })}`;
+    this.platformDomain = config.get('PLATFORM_DOMAIN', { infer: true });
+    this.platformSuffix = `.${this.platformDomain}`;
   }
 
   async resolve(host: string): Promise<TenantSeller | null> {
@@ -74,10 +78,14 @@ export class TenantService {
         select: SELLER_FIELDS,
       });
     }
-    const domain = await this.prisma.sellerDomain.findUnique({
-      where: { hostname: host },
-      select: { verifiedAt: true, seller: { select: SELLER_FIELDS } },
-    });
+    const find = (hostname: string) =>
+      this.prisma.sellerDomain.findUnique({
+        where: { hostname },
+        select: { verifiedAt: true, seller: { select: SELLER_FIELDS } },
+      });
+    const domain =
+      (await find(host)) ??
+      (host.startsWith('www.') ? await find(host.slice(4)) : null);
     return domain?.verifiedAt ? domain.seller : null;
   }
 }

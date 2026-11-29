@@ -63,11 +63,15 @@ export class InvoiceStoreDto {
   @ApiProperty({ nullable: true, type: String })
   address: string | null;
 
-  @ApiProperty({ example: '+8809612345678' })
-  phone: string;
+  @ApiProperty({ example: '+8809612345678', nullable: true, type: String })
+  phone: string | null;
 
-  @ApiProperty({ example: 'support@nextpower.com.bd' })
-  email: string;
+  @ApiProperty({
+    example: 'support@nextpower.com.bd',
+    nullable: true,
+    type: String,
+  })
+  email: string | null;
 
   @ApiProperty({
     example: 'nextpower.com.bd',

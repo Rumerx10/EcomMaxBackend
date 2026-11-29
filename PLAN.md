@@ -125,6 +125,16 @@ Scale target per seller: about 1,000 products and 100,000 to 1,000,000 customers
 - [x] `GET /store` (public profile), `GET/PATCH /store/settings` (staff). Money is a 2-decimal string.
 - [x] Staff: the owner adds managers (`POST /users/managers`) and changes roles; managers can only block or unblock customers; nobody can edit the owner.
 - [x] e2e `test/store.e2e-spec.ts`, `test/users.e2e-spec.ts`.
+- [x] Superadmin panel and first-sign-in setup (2026-11-29, `src/modules/platform`, migration `20261126120000_platform_admin`):
+  - `PlatformAdmin` accounts (not tied to a store; created with `npm run platform:admin -- <username> <password> [name]`). `POST /platform/auth/login` returns one access token (audience `platform`, `PLATFORM_JWT_TTL_SECONDS`, 12 hours by default, no refresh token); it is checked against the account on every request, so a block or a new password (`tokensValidAfter`) ends it at once. Store tokens don't work on `/platform` and platform tokens don't work on store routes. `PlatformGuard` also still takes `X-Platform-Key` for scripts.
+  - `GET /platform/overview`: stores by status (and how many owners haven't finished setup), users by role, revenue all time / this month / last month and collected, 12 months of revenue, orders, new stores and new customers (Dhaka months), top 5 stores, newest 5. Money leaves out cancelled and returned orders and is summed as BDT (every store sells in BDT).
+  - `/platform/sellers`: create (only the store name and the owner's name, username and password are required; the slug is made from the name), list with owner, customers, orders and revenue (search, status, `setup=pending|done`, cursor), detail (contact, managers, products, this month, collected, last order, domains), status, and `PATCH :id/owner` (name, username, password, block; a new password or a block ends the owner's sessions).
+  - `/platform/users`: every account at every store (search by phone, name, username or email; role, store, active), `PATCH /platform/users/:id` blocks or unblocks and ends the sessions.
+  - Owner usernames are unique across the platform (partial index `users_owner_username`), so `POST /auth/seller-login` (no `X-Seller-Host`) finds the store from the username alone and returns an ordinary store session plus the store (`slug`, `host`, `setupComplete`). Managers still sign in on their store's page.
+  - `Seller.setupCompletedAt`: null until the owner finishes `POST /store/setup` (OWNER: slug, contact email and phone, optional address and hours), which opens a PENDING store. `PATCH /store/slug` changes the subdomain later. Existing stores were marked set up by the migration, and the seed sets it.
+  - `Seller.email`/`phone` and `User.phone` became nullable: a store has no contact details until setup, and an owner made by the platform may have no phone. `GET /store` now answers for PENDING stores too, so a store that isn't open yet still shows its name on its seller-centre sign-in.
+  - e2e `test/platform.e2e-spec.ts`. Checked in the browser (Edge, PGlite): superadmin creates a store, the owner signs in at `/admin` by username, finishes setup, lands in their own seller centre; reset password, block, suspend.
+- [x] Stores on their own domains (2026-11-29, migration `20261129120000_storefront`, applied to Neon with `20261126120000_platform_admin` the same day): the superadmin gives a store its domain when creating it (`domain`) or later (`/platform/sellers/:id/domains`), trusted and verified at once, the first one primary; `www.` is dropped and `www.<domain>` resolves too. `Seller.storefront` picks the frontend design served on the domain (null: a simple page with the store's details); NextPower is `next-power`. `GET /store` now includes `status` and `storefront`, for the frontend's middleware. The frontend serves each store at the root of its domain (one app, many domains), and NextPower at `/` with no `/next-power` prefix. Checked in Edge with nextpower.com and mrinalini.com mapped to this PC.
 - [x] Home page builder (2026-11-03, `src/modules/home-page`): `GET /store/home` (public; shoppers get visible sections, staff all), `PUT /store/home` and `DELETE /store/home` (staff; back to the default).
   - One `HomePage` row per seller (`sellerId` is the key, like `OrderCounter`) holding `{ hero, sections }` as JSON, validated on save by `SaveHomePageDto`: each section class is picked by its `type` (class-transformer discriminator), and an unknown type fails. The hero is separate so it always comes first; sections are saved in the order sent.
   - Section types: features, categories, promoCards, products (popular / trending / latest / deals / category / manual), banners (several become a carousel in the shop), billboard, combo, videos, steps, help. A save checks that the products and categories it names are in the store.
@@ -246,7 +256,7 @@ Scale target per seller: about 1,000 products and 100,000 to 1,000,000 customers
   - `packages/ui`: shadcn primitives from `client/src/components/ui`;
   - `packages/api-client`: a typed SDK generated from the OpenAPI spec, which sets `X-Seller-Host`;
   - `packages/config`: shared ESLint, tsconfig and Prettier settings.
-- [ ] Inside its own app, NextPower can serve from `/`, so the `/next-power` route prefix in today's client can go.
+- [x] NextPower serves from `/` (2026-11-29): the `/next-power` prefix is gone from addresses; middleware serves each store's design at the root of its own domain.
 - [x] Every page works on the API (2026-10-27), through React Query (`client/src/lib/query/`, one file of hooks per area; `lib/api/` has the fetch client, API types and mappers). Redux only keeps the checkout choices (delivery option, coupon, installation).
   - Storefront: catalogue, categories, product pages with reviews (photos, comments), cart, wishlist, coupons, checkout at `/next-power/checkout` (cash on delivery; a guest's order creates the account), chat, contact form.
   - Account: login (phone or username), profile with photo, address book, orders and cancelling, reviews and to-review, feedback, settings (password, sign out everywhere, close account). Pages for signed-in users and staff are guarded (`RequireAuth`).
@@ -259,7 +269,7 @@ Scale target per seller: about 1,000 products and 100,000 to 1,000,000 customers
 
 These have working defaults, so they don't block anything.
 
-- **Platform admin** (approving and suspending sellers, billing): not yet. Onboarding is protected by a platform key. Add a `PlatformAdmin` model and subscription plans when billing starts.
+- **Platform admin:** done (2026-11-29, step 6): `PlatformAdmin` accounts and the superadmin panel. Still to come with billing: subscription plans, and approving a store before it opens (today finishing the setup opens it).
 - **Tenant header name:** `X-Seller-Host`.
 - **One customer account across stores:** no, accounts are per seller.
 - **Sign-in id:** phone; email is optional.

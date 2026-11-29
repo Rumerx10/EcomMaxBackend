@@ -19,6 +19,8 @@ const NAMED_CONSTRAINTS: Record<string, string> = {
   users_one_owner_per_seller: 'This store already has an owner',
   addresses_one_default_per_user: 'There is already a default address',
   seller_domains_one_primary: 'This store already has a primary domain',
+  users_owner_username: 'Another store owner already has this username',
+  sellers_slug_key: 'Another store already uses this address',
 };
 
 interface UniqueViolation {

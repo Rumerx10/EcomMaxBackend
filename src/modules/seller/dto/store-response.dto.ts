@@ -28,11 +28,16 @@ export class StoreProfileDto {
   @ApiProperty({ example: 'BDT' })
   currency: string;
 
-  @ApiProperty({ example: 'support@nextpower.com.bd' })
-  email: string;
+  @ApiProperty({
+    example: 'support@nextpower.com.bd',
+    nullable: true,
+    type: String,
+    description: 'null until the owner finishes the store setup',
+  })
+  email: string | null;
 
-  @ApiProperty({ example: '+8809612345678' })
-  phone: string;
+  @ApiProperty({ example: '+8809612345678', nullable: true, type: String })
+  phone: string | null;
 
   @ApiProperty({ nullable: true, type: String })
   address: string | null;
@@ -52,13 +57,25 @@ export class StoreProfileDto {
       'The primary custom domain if verified, else the platform subdomain',
   })
   primaryHost: string;
+
+  @ApiProperty({
+    enum: SellerStatus,
+    description: 'PENDING: not open to shoppers yet',
+  })
+  status: SellerStatus;
+
+  @ApiProperty({
+    example: 'next-power',
+    nullable: true,
+    type: String,
+    description:
+      'The shop design the frontend serves on this store’s domains; null for the simple page',
+  })
+  storefront: string | null;
 }
 
 // The full settings, for the store's own staff.
 export class StoreSettingsDto extends StoreProfileDto {
-  @ApiProperty({ enum: SellerStatus })
-  status: SellerStatus;
-
   @ApiProperty({ example: 5 })
   lowStockThreshold: number;
 
@@ -84,6 +101,14 @@ export class StoreSettingsDto extends StoreProfileDto {
 
   @ApiProperty()
   notifyWeeklySummary: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    type: Date,
+    description:
+      'When the owner finished the first-sign-in setup; null sends them to it',
+  })
+  setupCompletedAt: Date | null;
 
   @ApiProperty()
   createdAt: Date;

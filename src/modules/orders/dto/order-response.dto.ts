@@ -109,8 +109,8 @@ class OrderCustomerDto {
   @ApiProperty()
   name: string;
 
-  @ApiProperty()
-  phone: string;
+  @ApiProperty({ nullable: true, type: String })
+  phone: string | null;
 }
 
 // One order in a list.

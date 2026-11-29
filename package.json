@@ -22,6 +22,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "db:check": "node scripts/schema-check.mjs",
     "db:seed": "prisma db seed",
+    "platform:admin": "tsx scripts/create-platform-admin.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

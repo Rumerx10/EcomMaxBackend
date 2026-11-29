@@ -63,7 +63,14 @@ export class EnvironmentVariables {
   @Max(365)
   REFRESH_TOKEN_TTL_DAYS: number = 30;
 
-  // Guards the platform routes (seller onboarding) until there is a platform admin.
+  // How long a superadmin sign-in lasts (no refresh token: sign in again after it).
+  @IsInt()
+  @Min(300)
+  @Max(604_800)
+  PLATFORM_JWT_TTL_SECONDS: number = 43_200;
+
+  // A second credential for the platform routes, for scripts: X-Platform-Key. People use a
+  // superadmin account (PlatformAdmin) instead.
   @IsOptional()
   @IsString()
   @MinLength(32, { message: 'PLATFORM_API_KEY must be at least 32 characters' })

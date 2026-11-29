@@ -115,3 +115,42 @@ export const storeClient = (
     delete: (url: string) => prepare(request(server).delete(`/api/v1${url}`)),
   };
 };
+
+let adminCounter = 0;
+
+// A superadmin account (PASSWORD), signed in. Returns its id, username and token.
+export const createPlatformAdmin = async (
+  app: NestExpressApplication,
+  prisma: PrismaService,
+) => {
+  const username = `admin${adminCounter++}-${randomBytes(3).toString('hex')}`;
+  const admin = await prisma.platformAdmin.create({
+    data: {
+      name: 'Platform owner',
+      username,
+      passwordHash: await hashPassword(PASSWORD),
+    },
+  });
+  const res = await request(app.getHttpServer())
+    .post('/api/v1/platform/auth/login')
+    .send({ username, password: PASSWORD })
+    .expect(200);
+  return { id: admin.id, username, token: res.body.accessToken as string };
+};
+
+// A supertest agent for the platform routes, signed in as a superadmin.
+export const platformClient = (app: NestExpressApplication, token: string) => {
+  const server = app.getHttpServer();
+  const prepare = (req: request.Test) =>
+    req.set('Authorization', `Bearer ${token}`);
+  return {
+    get: (url: string) =>
+      prepare(request(server).get(`/api/v1/platform${url}`)),
+    post: (url: string) =>
+      prepare(request(server).post(`/api/v1/platform${url}`)),
+    patch: (url: string) =>
+      prepare(request(server).patch(`/api/v1/platform${url}`)),
+    delete: (url: string) =>
+      prepare(request(server).delete(`/api/v1/platform${url}`)),
+  };
+};
