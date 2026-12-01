@@ -1,4 +1,4 @@
-// Seeds the first seller, NextPower: its settings, OWNER account, categories, products (with
+// Seeds the first seller, NanocellBD (formerly NextPower; slug nanocellbd): its settings, OWNER account, categories, products (with
 // images and options), shipping rates and coupon. The catalogue comes from
 // seed-data/next-power.json, which was exported from the client's mock data.
 //
