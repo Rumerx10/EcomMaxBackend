@@ -1,10 +1,12 @@
 import { Prisma } from '../generated/prisma/client.js';
 
-// Models that belong to the platform rather than one store: the tenant list itself and the
-// platform's own staff.
+// Models that belong to the platform rather than one store: the tenant list itself, the
+// platform's own staff and its own books.
 const PLATFORM_MODELS: ReadonlySet<string> = new Set([
   Prisma.ModelName.Seller,
   Prisma.ModelName.PlatformAdmin,
+  Prisma.ModelName.PlatformMember,
+  Prisma.ModelName.PlatformLedgerEntry,
 ]);
 
 // Every other model carries sellerId (a rule of prisma/schema.prisma, checked by

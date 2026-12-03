@@ -4,8 +4,9 @@
 // have one of three roles: the OWNER (exactly one per seller), MANAGERs and CUSTOMERs.
 //
 // Tenancy rules:
-// - Every table except sellers and platform_admins (the platform's own staff) has a sellerId
-//   column with a foreign key to sellers.
+// - Every table except sellers and the platform's own (platform_admins, its staff, and
+//   platform_members / platform_ledger_entries, its books) has a sellerId column with a
+//   foreign key to sellers.
 // - A link between two seller-owned tables includes sellerId as well:
 //   (sellerId, productId) -> products(sellerId, id). Postgres then rejects a row that points
 //   at another seller's product, user, coupon or order.
@@ -161,7 +162,55 @@ model PlatformAdmin {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
+  ledgerEntries PlatformLedgerEntry[]
+
   @@map("platform_admins")
+}
+
+enum PlatformEntryKind {
+  COST // a member paid for something the platform needed
+  RETURN // money that came back to a member
+}
+
+/// Someone who puts money into the platform or gets money back from it: the founders and
+/// partners. Only a name to pick on an entry, not a sign-in. Archived members drop out of the
+/// pickers; their entries stay.
+model PlatformMember {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  name       String
+  note       String? // e.g. "Co-founder" or a phone number
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  entries PlatformLedgerEntry[]
+
+  @@map("platform_members")
+}
+
+/// The platform's own books, kept in the superadmin panel: what running it cost (server,
+/// domains, car rent, paperwork...), which member paid, and the money returned to members.
+/// Amounts are BDT and always positive; `kind` says which way the money went.
+model PlatformLedgerEntry {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  kind        PlatformEntryKind @default(COST)
+  title       String // what it was for: "Railway server, November"
+  category    String? // costs only: "Server", "Domain", "Car rent"...
+  amount      Decimal           @db.Decimal(12, 2)
+  date        DateTime          @db.Date // the day it was paid, Bangladesh date
+  memberId    String            @db.Uuid // who paid (COST) or who got it (RETURN)
+  note        String?
+  createdById String?           @db.Uuid // the superadmin who wrote it down
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  // A member with entries is archived, not deleted.
+  member    PlatformMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  createdBy PlatformAdmin? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([date(sort: Desc), id(sort: Desc)])
+  @@index([memberId])
+  @@map("platform_ledger_entries")
 }
 
 /// A domain of the seller's own (nextpower.com) that serves their shop. The platform subdomain
